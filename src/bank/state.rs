@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 
 use tokio::sync::mpsc;
+use tracing::error;
 
 use crate::bank::{Account, ClientId, Transaction, TransactionError};
 
@@ -44,7 +45,7 @@ impl State {
     pub async fn run(&mut self) {
         while let Some(transaction) = self.receiver.recv().await {
             if let Err(e) = self.process_transaction(transaction) {
-                eprintln!("Error processing transaction: {e}");
+                error!(error=%e, "Error processing transaction");
             }
         }
     }

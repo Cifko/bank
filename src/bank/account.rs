@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use thiserror::Error;
+use tracing::error;
 
 use crate::bank::{
     DECIMAL_PRECISION, Transaction, TransactionId, TransactionType,
@@ -63,7 +64,7 @@ impl Account {
     }
 
     /// Withdraws the specified amount from the account. Returns an error if there are insufficient funds.
-    fn withdraw(&mut self, amount: Money) -> Result<(), TransactionError> {
+    fn withdraw(&mut self, amount: Money, tx_id: TransactionId) -> Result<(), TransactionError> {
         if self.available >= amount {
             self.available -= amount;
             self.total -= amount;
@@ -87,6 +88,7 @@ impl Account {
                 }
                 TransactionType::Withdrawal => {
                     self.held += tx.get_amount().unwrap_or(0);
+                    self.total += tx.get_amount().unwrap_or(0);
                 }
                 _ => return Err(TransactionError::InvalidTransaction),
             }
@@ -163,20 +165,32 @@ impl Account {
 
         match transaction.get_type() {
             TransactionType::Deposit => {
-                let amount = transaction
-                    .get_amount()
-                    .ok_or(TransactionError::InvalidTransaction)?;
-                self.deposit(amount);
-                self.transactions
-                    .insert(transaction.get_transaction_id(), transaction);
+                let tx_id = transaction.get_transaction_id();
+                if self.transactions.contains_key(&tx_id) {
+                    error!(tx_id = %tx_id, "Duplicate transaction");
+                } else {
+                    let amount = transaction
+                        .get_amount()
+                        .ok_or(TransactionError::InvalidTransaction)?;
+                    if amount > 0 {
+                        self.deposit(amount);
+                        self.transactions.insert(tx_id, transaction);
+                    } else {
+                        error!(tx_id = %tx_id, amount=%(amount as f64/DECIMAL_PRECISION), "Deposit should be positive number");
+                    }
+                }
             }
             TransactionType::Withdrawal => {
-                let amount = transaction
-                    .get_amount()
-                    .ok_or(TransactionError::InvalidTransaction)?;
-                self.withdraw(amount)?;
-                self.transactions
-                    .insert(transaction.get_transaction_id(), transaction);
+                let tx_id = transaction.get_transaction_id();
+                if self.transactions.contains_key(&tx_id) {
+                    error!(tx_id = %&tx_id, "Duplicate transaction");
+                } else {
+                    let amount = transaction
+                        .get_amount()
+                        .ok_or(TransactionError::InvalidTransaction)?;
+                    self.withdraw(amount, tx_id)?;
+                    self.transactions.insert(tx_id, transaction);
+                }
             }
             TransactionType::Dispute => {
                 self.dispute(transaction.get_transaction_id())?;

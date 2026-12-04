@@ -1,5 +1,7 @@
 use csv::{ReaderBuilder, Trim};
 use tokio::sync::mpsc;
+use tracing::error;
+use tracing_subscriber::EnvFilter;
 
 mod bank;
 
@@ -8,6 +10,12 @@ const CHANNEL_SIZE: usize = 100;
 
 #[tokio::main]
 async fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+
     let args = std::env::args().collect::<Vec<_>>();
     if args.len() != 2 {
         eprintln!("Usage: {} <input_csv_file>", args[0]);
@@ -28,9 +36,16 @@ async fn main() {
         .from_path(input_file)
         .expect("Failed to read CSV file");
 
-    for transaction in reader.deserialize().flatten() {
-        if let Err(err) = sender.send(transaction).await {
-            eprintln!("Error sending transaction: {err}");
+    for transaction in reader.deserialize() {
+        match transaction {
+            Ok(transaction) => {
+                if let Err(e) = sender.send(transaction).await {
+                    error!(error= %e, "Error sending transaction");
+                }
+            }
+            Err(e) => {
+                error!(error=%e, "Error parsing csv")
+            }
         }
     }
 
@@ -41,8 +56,8 @@ async fn main() {
 
     let mut writer = csv::Writer::from_writer(std::io::stdout());
     for account in state.get_all_accounts().values() {
-        if let Err(err) = writer.serialize(account) {
-            eprintln!("Error writing account: {err}");
+        if let Err(e) = writer.serialize(account) {
+            error!(error= %e, "Error writing account");
         }
     }
 }
