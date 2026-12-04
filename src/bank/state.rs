@@ -24,8 +24,8 @@ impl State {
             .or_insert_with(|| Account::new(client_id))
     }
 
-    /// Retrieves all accounts in the state.
-    pub fn get_all_accounts(&self) -> &HashMap<ClientId, Account> {
+    /// All accounts in the state.
+    pub fn accounts(&self) -> &HashMap<ClientId, Account> {
         &self.accounts
     }
 
@@ -34,7 +34,7 @@ impl State {
         &mut self,
         transaction: Transaction,
     ) -> Result<(), TransactionError> {
-        let account = self.get_or_create_account(transaction.get_client_id());
+        let account = self.get_or_create_account(transaction.client_id());
         account.process_transaction(transaction)
     }
 }
@@ -46,11 +46,11 @@ mod tests {
     #[test]
     fn test_account_creation() {
         let mut state = super::State::new();
-        assert!(state.get_all_accounts().is_empty());
+        assert!(state.accounts().is_empty());
         state
             .process_transaction(Transaction::new(TransactionType::Deposit, 1, 1, Some(1000)))
             .unwrap();
-        let accounts = state.get_all_accounts();
+        let accounts = state.accounts();
         assert_eq!(accounts.len(), 1);
         assert!(accounts.contains_key(&1));
     }
@@ -64,7 +64,7 @@ mod tests {
         state
             .process_transaction(Transaction::new(TransactionType::Deposit, 2, 2, Some(500)))
             .unwrap();
-        assert_eq!(state.get_all_accounts().len(), 2);
+        assert_eq!(state.accounts().len(), 2);
 
         // Client 2 can't dispute a transaction that belongs to client 1.
         assert!(matches!(

@@ -31,8 +31,8 @@ async fn main() {
 
     let handle = tokio::spawn(async move {
         while let Some(transaction) = receiver.recv().await {
-            let client_id = transaction.get_client_id();
-            let tx_id = transaction.get_transaction_id();
+            let client_id = transaction.client_id();
+            let tx_id = transaction.transaction_id();
             if let Err(e) = state.process_transaction(transaction) {
                 error!(error=%e, client=%client_id, tx_id=%tx_id, "Error processing transaction");
             }
@@ -65,7 +65,7 @@ async fn main() {
         .expect("Failed to join the state handling task");
 
     let mut writer = csv::Writer::from_writer(std::io::stdout());
-    for account in state.get_all_accounts().values() {
+    for account in state.accounts().values() {
         if let Err(e) = writer.serialize(AccountRow::from(account)) {
             error!(error = %e, "Error writing account");
         }

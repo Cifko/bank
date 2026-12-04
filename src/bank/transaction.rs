@@ -47,23 +47,23 @@ pub struct Transaction {
 }
 
 impl Transaction {
-    /// Gets the type of the transaction.
-    pub fn get_type(&self) -> &TransactionType {
+    /// The type of the transaction.
+    pub fn tx_type(&self) -> &TransactionType {
         &self.tx_type
     }
 
-    /// Gets the amount of the transaction, if applicable.
-    pub fn get_amount(&self) -> Option<Money> {
+    /// The amount of the transaction, if applicable.
+    pub fn amount(&self) -> Option<Money> {
         self.amount
     }
 
-    /// Gets the transaction ID.
-    pub fn get_transaction_id(&self) -> TransactionId {
+    /// The transaction ID.
+    pub fn transaction_id(&self) -> TransactionId {
         self.transaction_id
     }
 
-    /// Gets the client ID associated with this transaction.
-    pub fn get_client_id(&self) -> ClientId {
+    /// The client ID associated with this transaction.
+    pub fn client_id(&self) -> ClientId {
         self.client_id
     }
 
@@ -109,28 +109,28 @@ mod tests {
     #[test]
     fn test_parse_deposit() {
         let tx = parse_one("deposit,1,2,1.5");
-        assert!(matches!(tx.get_type(), TransactionType::Deposit));
-        assert_eq!(tx.get_client_id(), 1);
-        assert_eq!(tx.get_transaction_id(), 2);
-        assert_eq!(tx.get_amount(), Some(15000));
+        assert!(matches!(tx.tx_type(), TransactionType::Deposit));
+        assert_eq!(tx.client_id(), 1);
+        assert_eq!(tx.transaction_id(), 2);
+        assert_eq!(tx.amount(), Some(15000));
     }
 
     #[test]
     fn test_parse_all_types() {
         assert!(matches!(
-            parse_one("withdrawal,1,2,1.0").get_type(),
+            parse_one("withdrawal,1,2,1.0").tx_type(),
             TransactionType::Withdrawal
         ));
         assert!(matches!(
-            parse_one("dispute,1,2,").get_type(),
+            parse_one("dispute,1,2,").tx_type(),
             TransactionType::Dispute
         ));
         assert!(matches!(
-            parse_one("resolve,1,2,").get_type(),
+            parse_one("resolve,1,2,").tx_type(),
             TransactionType::Resolve
         ));
         assert!(matches!(
-            parse_one("chargeback,1,2,").get_type(),
+            parse_one("chargeback,1,2,").tx_type(),
             TransactionType::Chargeback
         ));
     }
@@ -139,24 +139,24 @@ mod tests {
     fn test_parse_trims_whitespace() {
         let input = "type, client, tx, amount\n deposit , 1 , 2 , 1.5 \n";
         let tx = parse(input).remove(0).expect("row should parse");
-        assert_eq!(tx.get_client_id(), 1);
-        assert_eq!(tx.get_transaction_id(), 2);
-        assert_eq!(tx.get_amount(), Some(15000));
+        assert_eq!(tx.client_id(), 1);
+        assert_eq!(tx.transaction_id(), 2);
+        assert_eq!(tx.amount(), Some(15000));
     }
 
     #[test]
     fn test_parse_missing_amount() {
         // With and without the trailing comma.
-        assert_eq!(parse_one("dispute,1,2,").get_amount(), None);
-        assert_eq!(parse_one("dispute,1,2").get_amount(), None);
+        assert_eq!(parse_one("dispute,1,2,").amount(), None);
+        assert_eq!(parse_one("dispute,1,2").amount(), None);
     }
 
     #[test]
     fn test_parse_amount_precision() {
-        assert_eq!(parse_one("deposit,1,2,1").get_amount(), Some(10000));
-        assert_eq!(parse_one("deposit,1,2,1.1234").get_amount(), Some(11234));
-        assert_eq!(parse_one("deposit,1,2,0.0001").get_amount(), Some(1));
-        assert_eq!(parse_one("deposit,1,2,-1.5").get_amount(), Some(-15000));
+        assert_eq!(parse_one("deposit,1,2,1").amount(), Some(10000));
+        assert_eq!(parse_one("deposit,1,2,1.1234").amount(), Some(11234));
+        assert_eq!(parse_one("deposit,1,2,0.0001").amount(), Some(1));
+        assert_eq!(parse_one("deposit,1,2,-1.5").amount(), Some(-15000));
     }
 
     #[test]
@@ -173,6 +173,6 @@ mod tests {
         assert_eq!(rows.len(), 7);
         assert!(rows[..6].iter().all(Result::is_err));
         // A bad row doesn't stop the rows after it from being parsed.
-        assert_eq!(rows[6].as_ref().unwrap().get_transaction_id(), 3);
+        assert_eq!(rows[6].as_ref().unwrap().transaction_id(), 3);
     }
 }

@@ -118,9 +118,9 @@ impl Account {
             return Err(TransactionError::AlreadyInDispute);
         }
         if let Some(tx) = self.transactions.get(&transaction_id) {
-            match tx.get_type() {
+            match tx.tx_type() {
                 TransactionType::Deposit => {
-                    let amount = tx.get_amount().unwrap_or(0);
+                    let amount = tx.amount().unwrap_or(0);
                     // Compute both values first, so a failure leaves the account untouched.
                     let available = sub(self.available, amount)?;
                     let held = add(self.held, amount)?;
@@ -128,7 +128,7 @@ impl Account {
                     self.held = held;
                 }
                 TransactionType::Withdrawal => {
-                    self.held = add(self.held, tx.get_amount().unwrap_or(0))?;
+                    self.held = add(self.held, tx.amount().unwrap_or(0))?;
                 }
                 _ => return Err(TransactionError::InvalidTransaction),
             }
@@ -146,9 +146,9 @@ impl Account {
             return Err(TransactionError::NotInDispute);
         }
         if let Some(tx) = self.transactions.get(&transaction_id) {
-            match tx.get_type() {
+            match tx.tx_type() {
                 TransactionType::Deposit => {
-                    let amount = tx.get_amount().unwrap_or(0);
+                    let amount = tx.amount().unwrap_or(0);
                     // Compute both values first, so a failure leaves the account untouched.
                     let available = add(self.available, amount)?;
                     let held = sub(self.held, amount)?;
@@ -156,7 +156,7 @@ impl Account {
                     self.held = held;
                 }
                 TransactionType::Withdrawal => {
-                    self.held = sub(self.held, tx.get_amount().unwrap_or(0))?;
+                    self.held = sub(self.held, tx.amount().unwrap_or(0))?;
                 }
                 _ => return Err(TransactionError::InvalidTransaction),
             }
@@ -174,12 +174,12 @@ impl Account {
             return Err(TransactionError::NotInDispute);
         }
         if let Some(tx) = self.transactions.get(&transaction_id) {
-            match tx.get_type() {
+            match tx.tx_type() {
                 TransactionType::Deposit => {
-                    self.held = sub(self.held, tx.get_amount().unwrap_or(0))?;
+                    self.held = sub(self.held, tx.amount().unwrap_or(0))?;
                 }
                 TransactionType::Withdrawal => {
-                    let amount = tx.get_amount().unwrap_or(0);
+                    let amount = tx.amount().unwrap_or(0);
                     // Compute both values first, so a failure leaves the account untouched.
                     let available = add(self.available, amount)?;
                     let held = sub(self.held, amount)?;
@@ -202,7 +202,7 @@ impl Account {
         &mut self,
         transaction: Transaction,
     ) -> Result<(), TransactionError> {
-        if transaction.get_client_id() != self.client_id {
+        if transaction.client_id() != self.client_id {
             return Err(TransactionError::NotForThisAccount);
         }
 
@@ -210,37 +210,37 @@ impl Account {
             return Err(TransactionError::AccountLocked);
         }
 
-        match transaction.get_type() {
+        match transaction.tx_type() {
             TransactionType::Deposit => {
-                let tx_id = transaction.get_transaction_id();
+                let tx_id = transaction.transaction_id();
                 if self.transactions.contains_key(&tx_id) {
                     return Err(TransactionError::DuplicateTransaction);
                 }
                 let amount = transaction
-                    .get_amount()
+                    .amount()
                     .ok_or(TransactionError::InvalidTransaction)?;
                 self.deposit(amount)?;
                 self.transactions.insert(tx_id, transaction);
             }
             TransactionType::Withdrawal => {
-                let tx_id = transaction.get_transaction_id();
+                let tx_id = transaction.transaction_id();
                 if self.transactions.contains_key(&tx_id) {
                     return Err(TransactionError::DuplicateTransaction);
                 }
                 let amount = transaction
-                    .get_amount()
+                    .amount()
                     .ok_or(TransactionError::InvalidTransaction)?;
                 self.withdraw(amount)?;
                 self.transactions.insert(tx_id, transaction);
             }
             TransactionType::Dispute => {
-                self.dispute(transaction.get_transaction_id())?;
+                self.dispute(transaction.transaction_id())?;
             }
             TransactionType::Resolve => {
-                self.resolve(transaction.get_transaction_id())?;
+                self.resolve(transaction.transaction_id())?;
             }
             TransactionType::Chargeback => {
-                self.chargeback(transaction.get_transaction_id())?;
+                self.chargeback(transaction.transaction_id())?;
             }
         }
         Ok(())
