@@ -1,7 +1,11 @@
 //! The `State` module manages the accounts and processes transactions in a banking system.
 use std::collections::HashMap;
 
-use crate::bank::{Account, ClientId, Transaction, TransactionError};
+use super::{
+    account::{Account, TransactionError},
+    transaction::Transaction,
+    types::ClientId,
+};
 
 /// Represents the state of the banking system, including all accounts.
 pub struct State {
@@ -41,11 +45,12 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use crate::bank::{Transaction, TransactionError, TransactionType};
+    use super::{State, Transaction, TransactionError};
+    use crate::bank::transaction::TransactionType;
 
     #[test]
     fn test_account_creation() {
-        let mut state = super::State::new();
+        let mut state = State::new();
         assert!(state.accounts().is_empty());
         state
             .process_transaction(Transaction::new(TransactionType::Deposit, 1, 1, Some(1000)))
@@ -57,7 +62,7 @@ mod tests {
 
     #[test]
     fn test_transactions_are_routed_by_client() {
-        let mut state = super::State::new();
+        let mut state = State::new();
         state
             .process_transaction(Transaction::new(TransactionType::Deposit, 1, 1, Some(1000)))
             .unwrap();
@@ -81,7 +86,7 @@ mod tests {
 
     #[test]
     fn test_error_is_propagated() {
-        let mut state = super::State::new();
+        let mut state = State::new();
         assert!(matches!(
             state.process_transaction(Transaction::new(
                 TransactionType::Withdrawal,

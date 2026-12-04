@@ -1,10 +1,7 @@
 //! Transaction module for handling various types of banking transactions.
 use serde::{Deserialize, de};
 
-use crate::bank::{
-    DECIMAL_PRECISION, TransactionId,
-    types::{ClientId, Money},
-};
+use super::types::{ClientId, DECIMAL_PRECISION, Money, TransactionId};
 
 /// Enum representing the type of transaction.
 #[derive(Deserialize, Debug, Clone)]

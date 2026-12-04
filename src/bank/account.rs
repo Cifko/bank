@@ -4,9 +4,9 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::bank::{
-    DECIMAL_PRECISION, Transaction, TransactionId, TransactionType,
-    types::{ClientId, Money},
+use super::{
+    transaction::{Transaction, TransactionType},
+    types::{ClientId, DECIMAL_PRECISION, Money, TransactionId},
 };
 
 fn serialize_money<S>(money: &Money, serializer: S) -> Result<S::Ok, S::Error>
@@ -276,10 +276,7 @@ pub enum TransactionError {
 
 #[cfg(test)]
 mod tests {
-    use crate::bank::{
-        Account, AccountRow, TransactionError, TransactionType, transaction::Transaction,
-        types::Money,
-    };
+    use super::{Account, AccountRow, Money, Transaction, TransactionError, TransactionType};
 
     #[test]
     fn test_wrong_account() {
