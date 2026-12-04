@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use thiserror::Error;
-use tracing::error;
 
 use crate::bank::{
     DECIMAL_PRECISION, Transaction, TransactionId, TransactionType,
@@ -17,34 +16,50 @@ where
     (*money as f64 / DECIMAL_PRECISION).serialize(serializer)
 }
 
+/// CSV output row for an account.
+#[derive(Serialize)]
+pub struct AccountRow {
+    client: ClientId,
+    #[serde(serialize_with = "serialize_money")]
+    available: Money,
+    #[serde(serialize_with = "serialize_money")]
+    held: Money,
+    #[serde(serialize_with = "serialize_money")]
+    total: Money,
+    locked: bool,
+}
+
+impl From<&Account> for AccountRow {
+    fn from(a: &Account) -> Self {
+        AccountRow {
+            client: a.client_id,
+            available: a.available,
+            held: a.held,
+            total: a.available + a.held,
+            locked: a.locked,
+        }
+    }
+}
+
 /// Represents a bank account for a client.
-#[derive(Serialize, Default)]
+#[derive(Default)]
 pub struct Account {
     /// The unique identifier for the client.
-    #[serde(rename = "client")]
     client_id: ClientId,
 
     /// The available balance in the account.
-    #[serde(serialize_with = "serialize_money")]
     available: Money,
 
     /// The held amount in the account for disputed transactions.
-    #[serde(serialize_with = "serialize_money")]
     held: Money,
-
-    /// The total balance in the account, including available and held amounts.
-    #[serde(serialize_with = "serialize_money")]
-    total: Money,
 
     /// Indicates whether the account is locked.
     locked: bool,
 
     /// A map of transactions associated with this account.
-    #[serde(skip)]
     transactions: HashMap<TransactionId, Transaction>,
 
     /// A set of transaction IDs that are currently in dispute.
-    #[serde(skip)]
     in_dispute: HashSet<TransactionId>,
 }
 
@@ -57,20 +72,32 @@ impl Account {
         }
     }
 
+    #[cfg(test)]
+    fn total(&self) -> Money {
+        self.available + self.held
+    }
+
     /// Deposits the specified amount into the account.
-    fn deposit(&mut self, amount: Money) {
-        self.available += amount;
-        self.total += amount;
+    fn deposit(&mut self, amount: Money) -> Result<(), TransactionError> {
+        if amount > 0 {
+            self.available += amount;
+            Ok(())
+        } else {
+            Err(TransactionError::DepositNonPositiveAmount)
+        }
     }
 
     /// Withdraws the specified amount from the account. Returns an error if there are insufficient funds.
-    fn withdraw(&mut self, amount: Money, tx_id: TransactionId) -> Result<(), TransactionError> {
-        if self.available >= amount {
-            self.available -= amount;
-            self.total -= amount;
-            Ok(())
+    fn withdraw(&mut self, amount: Money) -> Result<(), TransactionError> {
+        if amount > 0 {
+            if self.available >= amount {
+                self.available -= amount;
+                Ok(())
+            } else {
+                Err(TransactionError::InsufficientFunds)
+            }
         } else {
-            Err(TransactionError::InsufficientFunds)
+            Err(TransactionError::WithdrawNonPositiveAmount)
         }
     }
 
@@ -88,7 +115,6 @@ impl Account {
                 }
                 TransactionType::Withdrawal => {
                     self.held += tx.get_amount().unwrap_or(0);
-                    self.total += tx.get_amount().unwrap_or(0);
                 }
                 _ => return Err(TransactionError::InvalidTransaction),
             }
@@ -133,7 +159,6 @@ impl Account {
             match tx.get_type() {
                 TransactionType::Deposit => {
                     self.held -= tx.get_amount().unwrap_or_default();
-                    self.total -= tx.get_amount().unwrap_or_default();
                 }
                 TransactionType::Withdrawal => {
                     self.available += tx.get_amount().unwrap_or_default();
@@ -167,30 +192,24 @@ impl Account {
             TransactionType::Deposit => {
                 let tx_id = transaction.get_transaction_id();
                 if self.transactions.contains_key(&tx_id) {
-                    error!(tx_id = %tx_id, "Duplicate transaction");
-                } else {
-                    let amount = transaction
-                        .get_amount()
-                        .ok_or(TransactionError::InvalidTransaction)?;
-                    if amount > 0 {
-                        self.deposit(amount);
-                        self.transactions.insert(tx_id, transaction);
-                    } else {
-                        error!(tx_id = %tx_id, amount=%(amount as f64/DECIMAL_PRECISION), "Deposit should be positive number");
-                    }
+                    return Err(TransactionError::DuplicateTransaction);
                 }
+                let amount = transaction
+                    .get_amount()
+                    .ok_or(TransactionError::InvalidTransaction)?;
+                self.deposit(amount)?;
+                self.transactions.insert(tx_id, transaction);
             }
             TransactionType::Withdrawal => {
                 let tx_id = transaction.get_transaction_id();
                 if self.transactions.contains_key(&tx_id) {
-                    error!(tx_id = %&tx_id, "Duplicate transaction");
-                } else {
-                    let amount = transaction
-                        .get_amount()
-                        .ok_or(TransactionError::InvalidTransaction)?;
-                    self.withdraw(amount, tx_id)?;
-                    self.transactions.insert(tx_id, transaction);
+                    return Err(TransactionError::DuplicateTransaction);
                 }
+                let amount = transaction
+                    .get_amount()
+                    .ok_or(TransactionError::InvalidTransaction)?;
+                self.withdraw(amount)?;
+                self.transactions.insert(tx_id, transaction);
             }
             TransactionType::Dispute => {
                 self.dispute(transaction.get_transaction_id())?;
@@ -223,6 +242,12 @@ pub enum TransactionError {
     NotForThisAccount,
     #[error("Transaction does not exist")]
     TransactionDoesNotExist,
+    #[error("Depositing non-positive amount")]
+    DepositNonPositiveAmount,
+    #[error("Withdrawing non-positive amount")]
+    WithdrawNonPositiveAmount,
+    #[error("Duplicate transaction")]
+    DuplicateTransaction,
 }
 
 #[cfg(test)]
@@ -250,17 +275,17 @@ mod tests {
         let transaction = Transaction::new(TransactionType::Deposit, 1, 2, Some(1000));
         assert!(account.process_transaction(transaction).is_ok());
         assert_eq!(account.available, 1000);
-        assert_eq!(account.total, 1000);
+        assert_eq!(account.total(), 1000);
     }
 
     #[test]
     fn test_withdrawal() {
         let mut account = Account::new(1);
-        account.deposit(2000);
+        account.deposit(2000).unwrap();
         let transaction = Transaction::new(TransactionType::Withdrawal, 1, 2, Some(1000));
         assert!(account.process_transaction(transaction).is_ok());
         assert_eq!(account.available, 1000);
-        assert_eq!(account.total, 1000);
+        assert_eq!(account.total(), 1000);
     }
 
     #[test]
@@ -337,7 +362,7 @@ mod tests {
     #[test]
     fn test_withdraw_chargeback() {
         let mut account = Account::new(1);
-        account.deposit(2000);
+        account.deposit(2000).unwrap();
         let transaction = Transaction::new(TransactionType::Withdrawal, 1, 2, Some(1000));
         assert!(account.process_transaction(transaction).is_ok());
         let dispute_tx = Transaction::new(TransactionType::Dispute, 1, 2, None);
