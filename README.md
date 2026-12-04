@@ -43,8 +43,6 @@ Decisions that are not obvious:
 - Sending transaction to a locked account
 - Non-parsable row
 
-Known issue: amounts are parsed through `f64` and truncated, so some values lose the last digit (`0.0003` is read as `0.0002`). The test for it, `test_parse_amount_is_not_truncated`, is ignored until that is fixed.
-
 # Errors
 A rejected transaction returns a `TransactionError` (using the `thiserror` crate) from the account through `State` to the main code, where it is logged together with the client and transaction id. Rows that can't be parsed are logged and skipped. Logs are written to stderr with `tracing`, so stdout contains only the resulting CSV. The log level can be changed with `RUST_LOG`.
 

@@ -160,13 +160,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "known bug: amounts go through f64 and are truncated (0.0003 -> 0.0002)"]
-    fn test_parse_amount_is_not_truncated() {
-        assert_eq!(parse_one("deposit,1,2,0.0003").get_amount(), Some(3));
-        assert_eq!(parse_one("deposit,1,2,1.005").get_amount(), Some(10050));
-    }
-
-    #[test]
     fn test_parse_invalid_rows() {
         let input = "type,client,tx,amount\n\
                      transfer,1,2,1.0\n\

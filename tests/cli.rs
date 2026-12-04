@@ -39,14 +39,8 @@ fn sample_csv() {
     let output = run(&Path::new(env!("CARGO_MANIFEST_DIR")).join("sample.csv"));
     assert!(output.status.success());
 
-    // Client 4 is left out: its 0.0003 deposit hits the known amount truncation bug,
-    // see `test_parse_amount_is_not_truncated`.
-    let rows: Vec<String> = rows(&output)
-        .into_iter()
-        .filter(|row| !row.starts_with("4,"))
-        .collect();
     assert_eq!(
-        rows,
+        rows(&output),
         [
             "1,1.5,0.0,1.5,false",
             "2,0.0,0.0,0.0,true",
