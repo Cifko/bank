@@ -116,3 +116,13 @@ fn missing_argument() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Usage"));
 }
+
+#[test]
+fn missing_input_file() {
+    let output = run(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("does-not-exist.csv"));
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Failed to open the input file"));
+    assert!(!stderr.contains("panicked"));
+}

@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use csv::{ReaderBuilder, Trim};
 use tokio::sync::mpsc;
 use tracing::error;
@@ -11,7 +13,7 @@ mod bank;
 const CHANNEL_SIZE: usize = 100;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_env_filter(
@@ -22,9 +24,21 @@ async fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     if args.len() != 2 {
         eprintln!("Usage: {} <input_csv_file>", args[0]);
-        std::process::exit(1);
+        return ExitCode::FAILURE;
     }
     let input_file = &args[1];
+
+    let mut reader = match ReaderBuilder::new()
+        .trim(Trim::All)
+        .flexible(true)
+        .from_path(input_file)
+    {
+        Ok(reader) => reader,
+        Err(e) => {
+            error!(error = %e, file = %input_file, "Failed to open the input file");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let (sender, mut receiver) = mpsc::channel::<Transaction>(CHANNEL_SIZE);
     let mut state = bank::State::new();
@@ -40,12 +54,6 @@ async fn main() {
         state
     });
 
-    let mut reader = ReaderBuilder::new()
-        .trim(Trim::All)
-        .flexible(true)
-        .from_path(input_file)
-        .expect("Failed to read CSV file");
-
     for transaction in reader.deserialize() {
         match transaction {
             Ok(transaction) => {
@@ -60,9 +68,13 @@ async fn main() {
     }
 
     drop(sender); // Close the sender to signal no more transactions will be sent
-    let state = handle
-        .await
-        .expect("Failed to join the state handling task");
+    let state = match handle.await {
+        Ok(state) => state,
+        Err(e) => {
+            error!(error = %e, "The transaction processing task failed");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let mut writer = csv::Writer::from_writer(std::io::stdout());
     for account in state.accounts().values() {
@@ -70,4 +82,6 @@ async fn main() {
             error!(error = %e, "Error writing account");
         }
     }
+
+    ExitCode::SUCCESS
 }

@@ -46,7 +46,7 @@ Decisions that are not obvious:
 # Errors
 A rejected transaction returns a `TransactionError` (using the `thiserror` crate) from the account through `State` to the main code, where it is logged together with the client and transaction id. Rows that can't be parsed are logged and skipped. Logs are written to stderr with `tracing`, so stdout contains only the resulting CSV. The log level can be changed with `RUST_LOG`.
 
-The only errors that can panic the code are a failure to open the input file and a failure of the processing task.
+If the input file can't be opened, or the processing task fails, the error is logged and the program exits with a non-zero exit code. Nothing in the code panics on bad input.
 
 # Safety and robustness, Efficiency
 `State` is plain synchronous code. `main` doesn't call it directly, it sends the transactions through a channel to a task that owns the `State`. This way if we decide to use several incoming streams, it can handle it. The only problem is if there would be too much data. There is only one processing task, so even unrelated transactions (to different accounts) are waiting for each other. But since the code for handling a transaction is super simple this should not be an issue. It could happen if the code is more complex (e.g. reading a DB, or doing some cryptographic math on each transaction).
