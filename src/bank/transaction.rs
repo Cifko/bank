@@ -82,3 +82,104 @@ impl Transaction {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use csv::{ReaderBuilder, Trim};
+
+    use super::{Transaction, TransactionType};
+
+    /// Parses CSV text with the same reader settings as `main`.
+    fn parse(input: &str) -> Vec<Result<Transaction, csv::Error>> {
+        ReaderBuilder::new()
+            .trim(Trim::All)
+            .flexible(true)
+            .from_reader(input.as_bytes())
+            .deserialize()
+            .collect()
+    }
+
+    fn parse_one(row: &str) -> Transaction {
+        let input = format!("type,client,tx,amount\n{row}\n");
+        let mut rows = parse(&input);
+        assert_eq!(rows.len(), 1);
+        rows.remove(0).expect("row should parse")
+    }
+
+    #[test]
+    fn test_parse_deposit() {
+        let tx = parse_one("deposit,1,2,1.5");
+        assert!(matches!(tx.get_type(), TransactionType::Deposit));
+        assert_eq!(tx.get_client_id(), 1);
+        assert_eq!(tx.get_transaction_id(), 2);
+        assert_eq!(tx.get_amount(), Some(15000));
+    }
+
+    #[test]
+    fn test_parse_all_types() {
+        assert!(matches!(
+            parse_one("withdrawal,1,2,1.0").get_type(),
+            TransactionType::Withdrawal
+        ));
+        assert!(matches!(
+            parse_one("dispute,1,2,").get_type(),
+            TransactionType::Dispute
+        ));
+        assert!(matches!(
+            parse_one("resolve,1,2,").get_type(),
+            TransactionType::Resolve
+        ));
+        assert!(matches!(
+            parse_one("chargeback,1,2,").get_type(),
+            TransactionType::Chargeback
+        ));
+    }
+
+    #[test]
+    fn test_parse_trims_whitespace() {
+        let input = "type, client, tx, amount\n deposit , 1 , 2 , 1.5 \n";
+        let tx = parse(input).remove(0).expect("row should parse");
+        assert_eq!(tx.get_client_id(), 1);
+        assert_eq!(tx.get_transaction_id(), 2);
+        assert_eq!(tx.get_amount(), Some(15000));
+    }
+
+    #[test]
+    fn test_parse_missing_amount() {
+        // With and without the trailing comma.
+        assert_eq!(parse_one("dispute,1,2,").get_amount(), None);
+        assert_eq!(parse_one("dispute,1,2").get_amount(), None);
+    }
+
+    #[test]
+    fn test_parse_amount_precision() {
+        assert_eq!(parse_one("deposit,1,2,1").get_amount(), Some(10000));
+        assert_eq!(parse_one("deposit,1,2,1.1234").get_amount(), Some(11234));
+        assert_eq!(parse_one("deposit,1,2,0.0001").get_amount(), Some(1));
+        assert_eq!(parse_one("deposit,1,2,-1.5").get_amount(), Some(-15000));
+    }
+
+    #[test]
+    #[ignore = "known bug: amounts go through f64 and are truncated (0.0003 -> 0.0002)"]
+    fn test_parse_amount_is_not_truncated() {
+        assert_eq!(parse_one("deposit,1,2,0.0003").get_amount(), Some(3));
+        assert_eq!(parse_one("deposit,1,2,1.005").get_amount(), Some(10050));
+    }
+
+    #[test]
+    fn test_parse_invalid_rows() {
+        let input = "type,client,tx,amount\n\
+                     transfer,1,2,1.0\n\
+                     deposit,abc,2,1.0\n\
+                     deposit,1,-2,1.0\n\
+                     deposit,1,2,abc\n\
+                     deposit,70000,2,1.0\n\
+                     non-parsable\n\
+                     deposit,1,3,2.0\n";
+        let rows = parse(input);
+        assert_eq!(rows.len(), 7);
+        assert!(rows[..6].iter().all(Result::is_err));
+        // A bad row doesn't stop the rows after it from being parsed.
+        assert_eq!(rows[6].as_ref().unwrap().get_transaction_id(), 3);
+    }
+}

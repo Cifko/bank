@@ -41,7 +41,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use crate::bank::{Transaction, TransactionType};
+    use crate::bank::{Transaction, TransactionError, TransactionType};
 
     #[test]
     fn test_account_creation() {
@@ -53,5 +53,43 @@ mod tests {
         let accounts = state.get_all_accounts();
         assert_eq!(accounts.len(), 1);
         assert!(accounts.contains_key(&1));
+    }
+
+    #[test]
+    fn test_transactions_are_routed_by_client() {
+        let mut state = super::State::new();
+        state
+            .process_transaction(Transaction::new(TransactionType::Deposit, 1, 1, Some(1000)))
+            .unwrap();
+        state
+            .process_transaction(Transaction::new(TransactionType::Deposit, 2, 2, Some(500)))
+            .unwrap();
+        assert_eq!(state.get_all_accounts().len(), 2);
+
+        // Client 2 can't dispute a transaction that belongs to client 1.
+        assert!(matches!(
+            state.process_transaction(Transaction::new(TransactionType::Dispute, 2, 1, None)),
+            Err(TransactionError::TransactionDoesNotExist)
+        ));
+        // Client 1 can.
+        assert!(
+            state
+                .process_transaction(Transaction::new(TransactionType::Dispute, 1, 1, None))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn test_error_is_propagated() {
+        let mut state = super::State::new();
+        assert!(matches!(
+            state.process_transaction(Transaction::new(
+                TransactionType::Withdrawal,
+                1,
+                1,
+                Some(1000)
+            )),
+            Err(TransactionError::InsufficientFunds)
+        ));
     }
 }
